@@ -1,5 +1,5 @@
 // Cubelyx Service Worker - PWA Network-First (Mise à jour immédiate)
-const CACHE_NAME = "cubelyx-v2.7";
+const CACHE_NAME = "cubelyx-v2.8";
 const ASSETS = [
   "./",
   "index.html",

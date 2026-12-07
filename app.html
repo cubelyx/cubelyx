@@ -154,6 +154,9 @@ select option:checked{background:#4C9AFF linear-gradient(#4C9AFF,#4C9AFF)}
 footer{margin-top:36px;padding-top:14px;border-top:1px solid var(--line);color:var(--muted);font-size:15px;text-align:center}
 .lnk{display:block;background:none;border:0;color:var(--accent);font:inherit;font-size:16px;min-height:44px;padding:0;margin-top:4px}
 #mb:focus-visible,#mn button:focus-visible,.seg button:focus-visible,.lnk:focus-visible{outline:3px solid var(--accent);outline-offset:1px}
+#rom-pal-btn{font-size:12px;padding:4px 10px;min-height:30px;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:4px;cursor:pointer}
+#rom-pal-opts button{min-height:32px;padding:3px 9px;font-size:13px;font-weight:500;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:4px;cursor:pointer}
+#rom-pal-opts button[aria-pressed="true"]{background:var(--accent);color:var(--on);border-color:var(--accent);font-weight:600}
 </style>
 </head>
 <body>
@@ -169,7 +172,20 @@ footer{margin-top:36px;padding-top:14px;border-top:1px solid var(--line);color:v
   <span style="color:#EDEFF1">👁️ Mode test administrateur : connecté sur le compte de <b id="imp-user"></b></span>
   <button type="button" id="btn-exit-imp" style="padding:4px 10px;background:#4C9AFF;color:#041018;font-weight:600;border:none;border-radius:4px;cursor:pointer;">↩ Quitter et revenir à l’administration</button>
 </div>
-<div id="client-banner" style="display:flex;align-items:center;justify-content:space-between;margin:4px 0 12px;padding:6px 12px;background:var(--surface);border:1px solid var(--line);border-radius:6px;font-size:14px;"><span class="muted">Client : <b style="color:var(--ink)" id="cl-name">Diesel Levante</b></span><span class="muted" style="font-size:12px;border:1px solid var(--line);padding:2px 8px;border-radius:4px;">Catalogue dédié</span></div>
+<div id="client-banner" style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:4px 0 12px;padding:6px 12px;background:var(--surface);border:1px solid var(--line);border-radius:6px;font-size:14px;"><span class="muted">Client : <b style="color:var(--ink)" id="cl-name">Diesel Levante</b></span><span id="cl-tag" class="muted" style="font-size:12px;border:1px solid var(--line);padding:2px 8px;border-radius:4px;">Catalogue dédié</span><button type="button" id="rom-pal-btn" hidden aria-expanded="false" aria-controls="rom-pal-bar">Palette 80×120 : <b id="rom-pal-lbl" style="color:var(--accent)">2,00 m</b> ▾</button></div>
+<div id="rom-pal-bar" hidden style="margin:-6px 0 12px;padding:8px 12px;background:var(--surface);border:1px solid var(--line);border-radius:6px;font-size:13px;">
+  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+    <span class="muted">Hauteur max palette 80×120 :</span>
+    <div id="rom-pal-opts" style="display:flex;gap:5px;flex-wrap:wrap;" role="group" aria-label="Hauteur maximale de palette">
+      <button type="button" data-ph="1600">1,60 m</button>
+      <button type="button" data-ph="1800">1,80 m</button>
+      <button type="button" data-ph="2000">2,00 m</button>
+      <button type="button" data-ph="2100">2,10 m</button>
+      <button type="button" data-ph="2300">2,30 m max</button>
+    </div>
+  </div>
+  <p class="muted" style="margin:6px 0 0;font-size:12px;">Hauteur marchandise stricte (sans débord hors 80×120). Plafond 2,30 m pour rester sous la hauteur d’une semi-remorque.</p>
+</div>
 <section data-v="add">
 <h2>Ajout d’article</h2>
 <div class="seg" role="tablist"><button type="button" role="tab" data-t="pick" aria-selected="true">Choisir</button><button type="button" role="tab" data-t="imp" aria-selected="false">Importer Excel</button><button type="button" role="tab" data-t="own" aria-selected="false">Hors liste</button><button type="button" role="tab" data-t="pst" aria-selected="false">Coller</button></div>
@@ -207,8 +223,8 @@ footer{margin-top:36px;padding-top:14px;border-top:1px solid var(--line);color:v
 <div hidden><input id="maxw"><input id="fill"><input id="tare"><input id="palmin"><p id="cat"></p></div>
 <footer><span id="ver"></span><br>by Bastien Guillot</footer>
 </main>
-<script src="catalog-data.js?v=2.7"></script>
-<script src="api-shim.js?v=2.7"></script>
-<script src="app.js?v=2.7"></script>
+<script src="catalog-data.js?v=2.8"></script>
+<script src="api-shim.js?v=2.8"></script>
+<script src="app.js?v=2.8"></script>
 </body>
 </html>

@@ -9,7 +9,7 @@
 (function() {
   const DB_KEY = "cubelyx_data_v2";
   const SALT = "cubelyx_dev_2026_salt";
-  const ROMBERG_CATALOG_REV = 2;
+  const ROMBERG_CATALOG_REV = 3;
 
   async function sha256(str) {
     const enc = new TextEncoder();
@@ -90,9 +90,9 @@
     ],
     palettes: [
       ["Palette Europe 80X120", 800, 1200, 1600, 20, ""],
-      ["Palette Industrielle 100X120", 1000, 1200, 1600, 25, ""],
-      ["Demi-Palette 60X80", 600, 800, 1200, 10, ""],
-      ["Palette Perdue 80X120", 800, 1200, 1600, 10, ""]
+      ["Palette Industrielle 100X120", 1000, 1200, 1600, 25, "Diesel Levante"],
+      ["Demi-Palette 60X80", 600, 800, 1200, 10, "Diesel Levante"],
+      ["Palette Perdue 80X120", 800, 1200, 1600, 10, "Romberg"]
     ],
     articles: [
       ["00LK-3M-028-SW", "Turbocompresseur SW", 310, 240, 250, 6.5, "Turbo", "Diesel Levante"],
@@ -503,8 +503,12 @@
         if (data.palettes.length !== origCount) changed = true;
       }
       INITIAL_DATA.palettes.forEach(p => {
-        if (!data.palettes.some(x => x[0] === p[0])) {
+        const idx = data.palettes.findIndex(x => x[0] === p[0]);
+        if (idx < 0) {
           data.palettes.push(p);
+          changed = true;
+        } else if (needsRombergUpgrade && data.palettes[idx][5] !== p[5]) {
+          data.palettes[idx] = p.slice();
           changed = true;
         }
       });
@@ -766,10 +770,14 @@
 
       // S'il n'y a pas de palettes spécifiques pour ce client, toujours fournir les palettes standards
       if (!userPalettes.length) {
-        userPalettes = [
+        const isRom = /romberg/i.test(client.name || "");
+        userPalettes = isRom ? [
           ["Palette Europe 80X120", 800, 1200, 1600, 20, ""],
-          ["Palette Industrielle 100X120", 1000, 1200, 1600, 25, ""],
-          ["Demi-Palette 60X80", 600, 800, 1200, 10, ""]
+          ["Palette Perdue 80X120", 800, 1200, 1600, 10, "Romberg"]
+        ] : [
+          ["Palette Europe 80X120", 800, 1200, 1600, 20, ""],
+          ["Palette Industrielle 100X120", 1000, 1200, 1600, 25, "Diesel Levante"],
+          ["Demi-Palette 60X80", 600, 800, 1200, 10, "Diesel Levante"]
         ];
       }
 

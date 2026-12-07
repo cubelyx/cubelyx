@@ -17,7 +17,7 @@ A.forEach(a=>a.cat0=a.cat);
 const byCode=new Map(A.map((a,i)=>[a.k,i]));
 const cs=(CART.length?CART:[["Carton Standard 600X400X400",600,400,400]]).filter(([n,L,W,H])=>Number(L)>0&&Number(W)>0&&Number(H)>0).map(([name,L,W,H])=>({name,L,W,H,d:[L,W,H].sort((x,y)=>y-x),vol:L*W*H})).sort((x,y)=>x.vol-y.vol);
 $("cat").textContent=`${A.length} articles et ${cs.length} cartons dans le catalogue (dimensions en mm, poids en kg).`;
-const VER={beta:"2.7",phase:1,date:"04/12/2026"};
+const VER={beta:"2.8",phase:1,date:"07/12/2026"};
 $("vb").textContent="bêta "+VER.beta;
 $("ver").textContent=`Cubelyx, version bêta ${VER.beta} (phase ${VER.phase}), mise à jour du ${VER.date}`;
 const mn=$("mn"),mb=$("mb");
@@ -30,7 +30,7 @@ document.querySelector(".seg").onclick=e=>{const b=e.target.closest("button[data
 
 const DEVIS_EMAIL=D.devis_email||"";
 function devisHtml(list){
-  const g={},big=PALS[PALS.length-1];
+  const g={},PALS=getPals(),big=PALS[PALS.length-1];
   list.forEach(u=>{const n=u.name.replace(" (brut)","");if(!g[n])g[n]={k:0,ro:u.ro,P:u.P,t:u.t};g[n].k++});
   const lines=Object.entries(g).map(([n,x])=>"- "+n+((x.t&&x.t!=="Hors liste")?" ("+x.t+")":"")+" : quantité "+x.k+", dimensions "+x.ro.map(v=>Math.round(v)).join(" × ")+" mm (L × l × h), poids "+fmt(x.P,2)+" kg l’unité");
   const txt=["Bonjour,","","Je souhaite recevoir un devis d’expédition pour les articles suivants, dont les dimensions dépassent nos conditionnements habituels (cartons et palettes) :","",...lines,"","Dimensions maximales de nos conditionnements : palette de "+big.d.join(" × ")+" mm.","","Merci de m’indiquer votre meilleur tarif et votre délai.","Cordialement,","","Demande préparée avec Cubelyx le "+new Date().toLocaleDateString("fr-FR")].join("\n");
@@ -64,8 +64,14 @@ function packStep(sp,it,up){
   const ors=ORS(it,up);let bs=null,bv=Infinity;
   for(const t of sp){
     const sv=t[3]*t[4]*t[5];
-    if(sv>=bv)continue;
-    for(const o of ors)if(o[0]<=t[3]&&o[1]<=t[4]&&o[2]<=t[5]){bs=[t[0],t[1],t[2],o[0],o[1],o[2]];bv=sv;break}
+    if(!up&&sv>=bv)continue;
+    for(const o of ors)if(o[0]<=t[3]&&o[1]<=t[4]&&o[2]<=t[5]){
+      if(!up){bs=[t[0],t[1],t[2],o[0],o[1],o[2]];bv=sv;break}
+      const cap=Math.max(1,Math.floor(t[3]/o[0])*Math.floor(t[4]/o[1])*Math.floor(t[5]/o[2]));
+      const ut=(cap*it.vol)/sv,rot=it.ro&&o[2]!==it.ro[2]?1:0;
+      const sc=sv*(1-.15*ut)+t[2]*1e5+rot*1e3;
+      if(sc<bv){bs=[t[0],t[1],t[2],o[0],o[1],o[2]];bv=sc}
+    }
   }
   return bs?placeAt(sp,bs,it,up):null;
 }
@@ -100,42 +106,62 @@ function pack3(items,c,up){
   return res?res.map((e,i)=>Object.assign({},e,{n:list[i].name})):null;
 }
 const EXP={head:["Niveau","N°","Emballage","Dimensions (mm)","Contenu","Carton","Code article","Désignation","Quantité","Poids (kg)","Poids du bloc (kg)"],rows:[],blocks:[],pal:null,nofit:[],sum:[]};
-let PALMIN=0,PALWHY="";const PALS=(D.palettes&&D.palettes.length?D.palettes:[["Palette Europe 80X120",800,1200,1600,20]]).map(([name,l,w,h,P])=>({name,d:[l,w,h],P:P||0})).sort((a,b)=>(a.d[0]*a.d[1]*a.d[2])-(b.d[0]*b.d[1]*b.d[2]));
+let PALMIN=0,PALWHY="";
+const IS_ROMBERG=Boolean(D.client&&/romberg/i.test(D.client.name||""));
+const ROM_H_LIST=[1600,1800,2000,2100,2300];
+const palHKey=()=>"cubelyx.palH."+SK;
+let ROM_PAL_H=(()=>{try{const v=IS_ROMBERG?Number(localStorage.getItem(palHKey())):0;return ROM_H_LIST.includes(v)?v:2000}catch(e){return 2000}})();
+const BASE_PALS=(D.palettes&&D.palettes.length?D.palettes:[["Palette Europe 80X120",800,1200,1600,20]]).map(([name,l,w,h,P])=>({name,d:[l,w,h],P:P||0})).sort((a,b)=>(a.d[0]*a.d[1]*a.d[2])-(b.d[0]*b.d[1]*b.d[2]));
+function getPals(){
+  if(!IS_ROMBERG)return BASE_PALS;
+  const h=Math.min(2300,Math.max(1600,ROM_PAL_H||2000));
+  const p80=BASE_PALS.filter(p=>(p.d[0]===800&&p.d[1]===1200)||(p.d[0]===1200&&p.d[1]===800));
+  return (p80.length?p80:[{name:"Palette Europe 80X120",d:[800,1200,h],P:20}]).map(p=>({name:p.name,d:[800,1200,h],P:p.P}));
+}
 function palletHtml(bins,raw){
-  const items=bins.filter(b=>b.c).map(b=>({ro:[b.c.L,b.c.W,b.c.H],d:[b.c.L,b.c.W,b.c.H].sort((x,y)=>y-x),vol:b.c.vol,P:b.w,name:b.c.name,bin:b})).concat((raw||[]).map(u=>({ro:u.ro,d:u.d,vol:u.vol,P:u.P,name:u.name+" (brut)",t:u.t,free:u.free||u.fr}))).sort((p,q)=>q.vol-p.vol);
-  const big=PALS[PALS.length-1]||{name:"Palette Europe 80X120",d:[800,1200,1600],P:20},groups=[],nofit=[];
+  const PALS=getPals();
+  const items=bins.filter(b=>b.c).map(b=>({ro:[b.c.L,b.c.W,b.c.H],d:[b.c.L,b.c.W,b.c.H].sort((x,y)=>y-x),vol:b.c.vol,P:b.w,name:b.c.name,bin:b})).concat((raw||[]).map(u=>({ro:u.ro,d:u.d,vol:u.vol,P:u.P,name:u.orig?u.name:u.name+" (brut)",orig:!!u.orig,t:u.t,free:u.free||u.fr}))).sort((p,q)=>q.vol-p.vol);
+  const big=PALS[PALS.length-1]||{name:"Palette Europe 80X120",d:[800,1200,2000],P:20},groups=[],nofit=[];
   for(const it of items){
-    let done=false;
+    let bestG=null,bestR=null,bestScore=Infinity;
     for(const g of groups){
       if(!g.sp.some(t=>t[3]*t[4]*t[5]>=it.vol))continue;
       const r=packStep(g.sp,it,true);
-      if(r){g.sp=r.sp;g.pl.push(r.e);g.items.push(it);done=true;break}
+      if(!r)continue;
+      const same=g.items.some(x=>x.name===it.name)?-500:0;
+      const sc=(r.e.z+r.e.c)+same;
+      if(sc<bestScore){bestScore=sc;bestG=g;bestR=r}
     }
-    if(done)continue;
+    if(bestG){bestG.sp=bestR.sp;bestG.pl.push(bestR.e);bestG.items.push(it);continue}
     const r=packStep([[0,0,0,big.d[0],big.d[1],big.d[2]]],it,true);
     if(!r){nofit.push(it);continue}
     groups.push({items:[it],sp:r.sp,pl:[r.e]});
   }
   let totKg=0,body="";
   groups.forEach((g,j)=>{
-    const p=PALS.find(p=>pack3(g.items,p,true))||big,pl=pack3(g.items,p,true)||g.pl||[];
+    const p=PALS.find(x=>(x.d[0]===big.d[0]&&x.d[1]===big.d[1]&&x.d[2]===big.d[2])||pack3(g.items,x,true))||big;
+    const pl=(p.d[0]===big.d[0]&&p.d[1]===big.d[1]&&p.d[2]===big.d[2]&&g.pl&&g.pl.length===g.items.length)?g.pl:(pack3(g.items,p,true)||g.pl||[]);
     const hh=pl.length?Math.max(...pl.map(o=>o.z+o.c)):100,wc=g.items.reduce((s,u)=>s+u.P,0);
     totKg+=wc+p.P;
     const names=[...new Set(g.items.map(u=>u.name))],sw=n=>`<i class="sw" style="--h:${HUES[names.indexOf(n)%HUES.length]}"></i>`;
     const rawL={},cars=g.items.filter(u=>u.bin),ord=g.items.slice().sort((p,q)=>q.vol-p.vol),num=u=>ord.indexOf(u)+1;
-    g.items.filter(u=>!u.bin).forEach(u=>{if(!rawL[u.name])rawL[u.name]={k:0,w:0,t:u.t,no:[]};rawL[u.name].k++;rawL[u.name].w+=u.P;rawL[u.name].no.push(num(u))});
+    g.items.filter(u=>!u.bin).forEach(u=>{if(!rawL[u.name])rawL[u.name]={k:0,w:0,t:u.t,orig:!!u.orig,no:[]};rawL[u.name].k++;rawL[u.name].w+=u.P;rawL[u.name].no.push(num(u))});
     const rawH=Object.entries(rawL).map(([n,x])=>`<li><span>${sw(n)}<b class="no">n° ${x.no.join(", ")}</b> ${x.k} × ${esc(n)}${x.t?`<br><span class="muted">${esc(x.t)}</span>`:""}</span><span>${fmt(x.w)} kg</span></li>`).join("");
     const carH=cars.length?`<details><summary>${cars.length} carton${cars.length>1?"s":""} sur cette palette</summary><ul>${cars.map(u=>{const c={};u.bin.items.forEach(x=>{if(!c[x.name])c[x.name]={k:0,t:x.t};c[x.name].k++});return `<li><span>${sw(u.name)}<b class="no">n° ${num(u)}</b> ${esc(u.name)}<br><span class="muted">${Object.entries(c).map(([n,x])=>`${x.k} × ${esc(n)}${x.t?" ("+esc(x.t)+")":""}`).join(", ")}</span></span><span>${fmt(u.P)} kg</span></li>`}).join("")}</ul></details>`:"";
     {const ls=[];
-    Object.entries(rawL).forEach(([n,x])=>ls.push({t:"n° "+x.no.join(", ")+" - "+x.k+" x "+n.replace(" (brut)","")+" (brut)"+(x.t?" - "+x.t:"")+" - "+fmt(x.w)+" kg"}));
+    Object.entries(rawL).forEach(([n,x])=>ls.push({t:"n° "+x.no.join(", ")+" - "+x.k+" x "+n.replace(" (brut)","")+(x.orig?" (colis d'origine)":" (brut)")+(x.t?" - "+x.t:"")+" - "+fmt(x.w)+" kg"}));
     cars.forEach(u=>{ls.push({t:"n° "+num(u)+" - Carton "+u.name+" - "+fmt(u.P)+" kg"});const c={};u.bin.items.forEach(x=>{if(!c[x.name])c[x.name]={k:0,t:x.t};c[x.name].k++});Object.entries(c).forEach(([n,x])=>ls.push({t:x.k+" x "+n+(x.t?" ("+x.t+")":""),sub:true}))});
     EXP.blocks.push({titre:"Palette "+(j+1)+" / "+groups.length,emb:p.name,dims:p.d[0]+" x "+p.d[1]+" mm",poids:fmt(wc+p.P),lignes:ls})}
     const dims=p.d[0]+"×"+p.d[1];let first=true;const blk=()=>{if(first){first=false;return +(wc+p.P).toFixed(2)}return ""};
-    Object.entries(rawL).forEach(([n,x])=>EXP.rows.push(["Palette",j+1,p.name,dims,"Brut","",n.replace(" (brut)",""),x.t||"",x.k,+x.w.toFixed(2),blk()]));
+    Object.entries(rawL).forEach(([n,x])=>EXP.rows.push(["Palette",j+1,p.name,dims,x.orig?"Colis":"Brut","",n.replace(" (brut)",""),x.t||"",x.k,+x.w.toFixed(2),blk()]));
     cars.forEach((u,ci)=>{const c={};u.bin.items.forEach(x=>{if(!c[x.name])c[x.name]={k:0,t:x.t,w:0};c[x.name].k++;c[x.name].w+=x.P});Object.entries(c).forEach(([n,x])=>EXP.rows.push(["Palette",j+1,p.name,dims,"Carton",u.name+" n°"+num(u),n,x.t||"",x.k,+x.w.toFixed(2),blk()]))});
     body+=`<details class="box" open style="--i:${j}"><summary class="bh"><h3>Palette ${j+1}</h3><span class="sm">${fmt(wc+p.P)} kg<br>${esc(p.name)}</span></summary>${plan({c:{d:[p.d[0],p.d[1],hh]},items:g.items,pl})}<div class="gl"><span>Hauteur</span><b>${n1(hh)} / ${n1(p.d[2])} mm</b></div><div class="gauge v"><i style="width:${Math.min(100,hh/p.d[2]*100)}%"></i></div><div class="gl"><span>Poids : contenu + palette</span><b>${fmt(wc)} + ${fmt(p.P)} = ${fmt(wc+p.P)} kg</b></div>${pl.some(o=>o.tilt)?`<p class="muted">Posé sur une autre face : ${[...new Set(pl.filter(o=>o.tilt).map(o=>o.n.replace(" (brut)","")))].map(esc).join(", ")}. Vérifie que c’est possible.</p>`:""}<ul>${rawH}</ul>${carH}</details>`;
   });
-  const note=`<div class="note">${icon({L:1,W:1,H:1})}<p>${PALWHY==="size"?"Un article est trop grand pour les cartons : il est posé brut sur la palette.":PALMIN?`Plus de ${PALMIN} colis : bascule automatique sur palette.`:"Tout part sur palette."} ${(raw&&raw.length)?"Les articles volumineux sont posés bruts sans carton ; les autres articles sont conditionnés en cartons sur la palette. ":"Les colis sont optimisés et palettisés ensemble sur palette. "}Rangement vérifié en 3D : tout reste à plat.</p></div>`;
+  const allOrig=raw&&raw.length&&raw.every(u=>u.orig);
+  const palTxt=allOrig
+    ?`Palette 80×120 (hauteur max ${n1(big.d[2])} mm, sans débord) : les cartons Romberg d’origine sont posés directement sur palette sans sur-emballage. `
+    :`${PALWHY==="size"?"Un article est trop grand pour les cartons : il est posé brut sur la palette.":PALMIN?`Plus de ${PALMIN} colis : bascule automatique sur palette.`:"Tout part sur palette."} ${(raw&&raw.length)?"Les articles volumineux sont posés bruts sans carton ; les autres articles sont conditionnés en cartons sur la palette. ":"Les colis sont optimisés et palettisés ensemble sur palette. "}`;
+  const note=`<div class="note">${icon({L:1,W:1,H:1})}<p>${palTxt}Rangement vérifié en 3D : tout reste à plat.</p></div>`;
   EXP.pal={n:groups.length,tot:totKg};EXP.nofit=[...new Set(nofit.map(u=>u.name.replace(" (brut)","")))];
   let h=groups.length?`<h2>${groups.length} palette${groups.length>1?"s":""}, ${fmt(totKg)} kg</h2>${note}${body}`:"";
   if(nofit.length)h+=`<p class="err">Trop grand pour une palette : ${[...new Set(nofit.map(u=>u.name.replace(" (brut)","")))].map(esc).join(", ")}.</p>`+devisHtml(nofit);
@@ -318,15 +344,32 @@ function runPack(){
     if(!done)bins.push({items:[u],m:u.d.slice(),vol:u.vol,w:tare+u.P});
   }
   bins.forEach(b=>{b.c=fitCarton(b.items,b.m,b.vol)||cs[cs.length-1]||{name:"Carton",L:600,W:400,H:400,d:[600,400,400],vol:96000000};b.tight=b.items.length===1&&b.vol>b.c.vol*fill;b.pl=pack3(b.items,b.c)||[]});return{lost,bins}};
-  let {lost,bins}=packIt(units);const n0=bins.length;let rawT=[];
-  const palMode=n0>PALMIN||lost.length>0;PALWHY=n0>PALMIN?"count":"size";
-  if(palMode){
-    const tb=units.filter(u=>u.cat==="turbo");
-    if(tb.length){rawT=tb;({lost,bins}=packIt(units.filter(u=>u.cat!=="turbo")))}
-    rawT=rawT.concat(lost.map(u=>Object.assign({},u,{free:true})));lost=[];
+  let lost=[],bins=[],rawT=[],palMode=false;
+  if(IS_ROMBERG){
+    const bigU=units.some(u=>!cs.some(c=>fits(u.d,c))||u.P>maxW);
+    palMode=units.length>PALMIN||bigU;
+    PALWHY=units.length>PALMIN?"count":"size";
+    if(palMode){
+      rawT=units.map(u=>Object.assign({},u,{free:true,orig:true}));
+    }else{
+      bins=units.slice().sort((a,b)=>b.vol-a.vol||b.P-a.P).map(u=>({
+        items:[u],m:u.d.slice(),vol:u.vol,w:u.P,
+        c:{name:"Carton d’origine",L:u.ro[0],W:u.ro[1],H:u.ro[2],d:u.ro.slice(),vol:u.vol},
+        tight:false,
+        pl:[{x:0,y:0,z:0,a:u.ro[0],b:u.ro[1],c:u.ro[2],n:u.name}]
+      }));
+    }
+  }else{
+    ({lost,bins}=packIt(units));const n0=bins.length;
+    palMode=n0>PALMIN||lost.length>0;PALWHY=n0>PALMIN?"count":"size";
+    if(palMode){
+      const tb=units.filter(u=>u.cat==="turbo");
+      if(tb.length){rawT=tb;({lost,bins}=packIt(units.filter(u=>u.cat!=="turbo")))}
+      rawT=rawT.concat(lost.map(u=>Object.assign({},u,{free:true})));lost=[];
+    }
   }
   const tot=bins.reduce((s,b)=>s+b.w,0);
-  let h=bins.length&&!palMode?`<h2>${bins.length} colis, ${fmt(tot)} kg</h2><div class="note">${icon({L:1,W:1,H:1})}<p>Rangement vérifié en 3D : les articles peuvent être tournés dans tous les sens${tare?", carton et calage inclus dans le poids":""}. Si certains articles doivent rester à l’endroit, le résultat peut différer.</p></div>`:"";
+  let h=bins.length&&!palMode?`<h2>${bins.length} colis, ${fmt(tot)} kg</h2><div class="note">${icon({L:1,W:1,H:1})}<p>${IS_ROMBERG?"Chaque référence Romberg est déjà conditionnée dans son carton d’origine (aucun sur-emballage ajouté).":`Rangement vérifié en 3D : les articles peuvent être tournés dans tous les sens${tare?", carton et calage inclus dans le poids":""}. Si certains articles doivent rester à l’endroit, le résultat peut différer.`}</p></div>`:"";
   if(palMode)h+=palletHtml(bins,rawT);
   (palMode?[]:bins).forEach((b,i)=>{
     const ordc=b.items.slice().sort((p,q)=>q.vol-p.vol),g={};b.items.forEach(u=>{if(!g[u.name])g[u.name]={n:0,w:0,no:[]};g[u.name].n++;g[u.name].w+=u.P;g[u.name].no.push(ordc.indexOf(u)+1)});const names=[...new Set(b.items.map(u=>u.name))];
@@ -341,7 +384,8 @@ ${plan(b)}<div class="gl"><span>Poids</span><b class="${cl}">${fmt(b.w)} / ${fmt
   if(nodim.length)h+=`<p class="err">Dimensions manquantes dans le catalogue, article non placé : ${nodim.map(esc).join(", ")}.</p>`;
   if(!palMode)expColis(bins);
   const pN=EXP.pal?EXP.pal.n:0,pK=EXP.pal?EXP.pal.tot:0;
-  EXP.sum=[["Cubelyx – export de répartition"],["Version",$("ver").textContent],["Date",new Date().toLocaleString("fr-FR")],["Mode",palMode?"Palettes":"Colis"],[palMode?"Nombre de palettes":"Nombre de colis",palMode?pN:bins.length],["Poids total (kg)",+(palMode?pK:tot).toFixed(2)],["Poids maximum par colis (kg)",maxW],["Remplissage maximum (%)",Math.round(fill*100)],["Carton et calage (kg)",tare],["Palette si plus de … colis",PALMIN]]
+  EXP.sum=[["Cubelyx – export de répartition"],["Version",$("ver").textContent],["Date",new Date().toLocaleString("fr-FR")],["Mode",palMode?"Palettes":"Colis"],[palMode?"Nombre de palettes":"Nombre de colis",palMode?pN:bins.length],["Poids total (kg)",+(palMode?pK:tot).toFixed(2)],["Poids maximum par colis (kg)",maxW],["Remplissage maximum (%)",Math.round(fill*100)],["Carton et calage (kg)",IS_ROMBERG?0:tare],["Palette si plus de … colis",PALMIN]]
+   .concat(IS_ROMBERG&&palMode?[["Hauteur max palette (mm)",getPals()[0].d[2]]]:[])
    .concat(lost.length?[["Ne rentre dans aucun carton",[...new Set(lost.map(u=>u.name))].join(", ")]]:[])
    .concat(nodim.length?[["Dimensions manquantes (non placé)",nodim.join(", ")]]:[])
    .concat(EXP.nofit.length?[["Trop grand pour une palette",EXP.nofit.join(", ")]]:[]);
@@ -420,6 +464,31 @@ view("add");renderList();
 ["maxw","fill","tare","palmin"].forEach(k=>{$(k).value=D.settings[k]});
 $("lo").onclick=async()=>{try{await fetch("/api/logout",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"})}catch(e){}location.href="login.html"};
 if(D.client&&D.client.name&&$("cl-name")){$("cl-name").textContent=D.client.name;}
+if(IS_ROMBERG){
+  const btn=$("rom-pal-btn"),bar=$("rom-pal-bar"),lbl=$("rom-pal-lbl"),tag=$("cl-tag"),opts=$("rom-pal-opts");
+  if(tag)tag.hidden=true;
+  if(btn)btn.hidden=false;
+  const fmtH=h=>(h/1000).toLocaleString("fr-FR",{minimumFractionDigits:2,maximumFractionDigits:2})+" m";
+  const syncH=()=>{
+    if(lbl)lbl.textContent=fmtH(ROM_PAL_H);
+    if(opts)opts.querySelectorAll("button[data-ph]").forEach(b=>b.setAttribute("aria-pressed",String(Number(b.dataset.ph)===ROM_PAL_H)));
+  };
+  syncH();
+  if(btn&&bar){
+    btn.onclick=()=>{const open=!bar.hidden;bar.hidden=open;btn.setAttribute("aria-expanded",String(!open))};
+  }
+  if(opts){
+    opts.onclick=e=>{
+      const b=e.target.closest("button[data-ph]");if(!b)return;
+      const v=Number(b.dataset.ph);if(!ROM_H_LIST.includes(v))return;
+      ROM_PAL_H=v;try{localStorage.setItem(palHKey(),String(v))}catch(x){}
+      syncH();
+      if(bar){bar.hidden=true;if(btn)btn.setAttribute("aria-expanded","false")}
+      const resSec=document.querySelector('section[data-v="res"]');
+      if(resSec&&!resSec.hidden&&A.some(a=>a.q>0))runPack();
+    };
+  }
+}
 const isImp=D.impersonated||Boolean(sessionStorage.getItem("cubelyx_admin_impersonator")||localStorage.getItem("cubelyx_admin_impersonator"));
 if(isImp){
   const bar=$("impersonate-bar");if(bar)bar.hidden=false;
