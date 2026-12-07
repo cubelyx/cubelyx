@@ -17,7 +17,7 @@ A.forEach(a=>a.cat0=a.cat);
 const byCode=new Map(A.map((a,i)=>[a.k,i]));
 const cs=(CART.length?CART:[["Carton Standard 600X400X400",600,400,400]]).filter(([n,L,W,H])=>Number(L)>0&&Number(W)>0&&Number(H)>0).map(([name,L,W,H])=>({name,L,W,H,d:[L,W,H].sort((x,y)=>y-x),vol:L*W*H})).sort((x,y)=>x.vol-y.vol);
 $("cat").textContent=`${A.length} articles et ${cs.length} cartons dans le catalogue (dimensions en mm, poids en kg).`;
-const VER={beta:"2.6",phase:1,date:"24/11/2026"};
+const VER={beta:"2.7",phase:1,date:"04/12/2026"};
 $("vb").textContent="bêta "+VER.beta;
 $("ver").textContent=`Cubelyx, version bêta ${VER.beta} (phase ${VER.phase}), mise à jour du ${VER.date}`;
 const mn=$("mn"),mb=$("mb");
